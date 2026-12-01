@@ -1,0 +1,19 @@
+[project]
+name = "deurklopper"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Ischi Engels", email = "ischi.engels2830@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "click>=8.5.1",
+]
+
+[project.scripts]
+deurklopper = "deurklopper:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
