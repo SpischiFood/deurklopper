@@ -1,16 +1,22 @@
-from collections.abc import Iterable, Iterator
-from pathlib import Path
-import click
 import re
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from datetime import datetime
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
+from pathlib import Path
+
+import click
+
+Address = IPv4Address | IPv6Address
+LAN = ip_network("192.168.1.0/24")
 
 
 @dataclass(frozen=True)
 class Attempt:
     """One login attempt, read from one line of the log."""
 
-    when: str
-    ip: str
+    when: datetime
+    ip: Address
     user: str
     accepted: bool
 
@@ -19,17 +25,14 @@ class Attempt:
 @click.argument("logfile", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def knock(logfile: Path) -> None:
     """Report who knocked on the SSH door in LOGFILE, and who got in."""
-    attemptCounter = 0
-    SuccesCounter = 0
-    for attempt in parse_lines(read_lines(Path(logfile))):
-        attemptCounter += 1
-        if attempt.accepted:
-            SuccesCounter += 1
-            print(f"accepted: {attempt.user} from {attempt.ip} at {attempt.when}")
-
-    print(
-        f"{attemptCounter} attempts: {attemptCounter - SuccesCounter} failed, {SuccesCounter} accepted"
-    )
+    attempts = list(parse_lines(read_lines(Path(logfile))))
+    inside = len([attempt for attempt in attempts if attempt.ip in LAN])
+    timedelta = attempts[-1].when - attempts[0].when
+    print(f"{len(attempts)} attempts")
+    print(f"first: {attempts[0].when} (timezone: UTC+01:00)")
+    print(f"last: {attempts[-1].when}")
+    print(f"the log covers {timedelta}")
+    print(f"inside: {inside} attempts, outside: {len(attempts) - inside}")
 
 
 def read_lines(path: Path) -> Iterator[str]:
@@ -59,8 +62,8 @@ def parse_line(line: str) -> Attempt | None:
     match = ATTEMPT.match(line)
     if match:
         return Attempt(
-            when=match.group("time"),
-            ip=match.group("ip"),
+            when=datetime.fromisoformat(match.group("time")),
+            ip=ip_address(match.group("ip")),
             user=match.group("user"),
             accepted=match.group("result") == "Accepted",
         )
@@ -70,7 +73,11 @@ def parse_line(line: str) -> Attempt | None:
 
 def parse_lines(lines: Iterable[str]) -> Iterator[Attempt]:
     for line in lines:
-        attempt = parse_line(line)
+        try:
+            attempt = parse_line(line)
+        except ValueError:
+            continue
+
         if attempt is not None:
             yield attempt
 
