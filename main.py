@@ -1,4 +1,5 @@
 import re
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -23,16 +24,40 @@ class Attempt:
 
 @click.command()
 @click.argument("logfile", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-def knock(logfile: Path) -> None:
+@click.option("--top", default=5, help="Number of most common addresses")
+def knock(logfile: Path, top: int) -> None:
     """Report who knocked on the SSH door in LOGFILE, and who got in."""
     attempts = list(parse_lines(read_lines(Path(logfile))))
-    inside = len([attempt for attempt in attempts if attempt.ip in LAN])
-    timedelta = attempts[-1].when - attempts[0].when
-    print(f"{len(attempts)} attempts")
-    print(f"first: {attempts[0].when} (timezone: UTC+01:00)")
-    print(f"last: {attempts[-1].when}")
-    print(f"the log covers {timedelta}")
-    print(f"inside: {inside} attempts, outside: {len(attempts) - inside}")
+    # inside = len([attempt for attempt in attempts if attempt.ip in LAN])
+    outside: Counter[Address] = Counter()
+    inside: Counter[Address] = Counter()
+    users: defaultdict[Address, set[str]] = defaultdict(set)
+    for attempt in attempts:
+        if attempt.accepted:
+            continue
+        users[attempt.ip].add(attempt.user)
+        if attempt.ip not in LAN:
+            outside[attempt.ip] += 1
+        else:
+            inside[attempt.ip] += 1
+
+    print(f"outside: {outside.total()} failed attempts from {len(outside)} adresses")
+    [
+        print(f" {address[0]}\t\t{address[1]}\t{len(users[address[0]])} user(s)")
+        for address in outside.most_common(top)
+    ]
+    print(f"inside: {inside.total()} failed attempts from {len(inside)} address(es)")
+    [
+        print(
+            f" {address[0]}\t\t{address[1]}\t{len(users[address[0]])} user(s)\n--users tried from {address[0]}: {sorted(users[address[0]])}"
+        )
+        for address in inside.most_common(top)
+    ]
+    # print(f"{len(attempts)} attempts")
+    # print(f"first: {attempts[0].when} (timezone: UTC+01:00)")
+    # print(f"last: {attempts[-1].when}")
+    # print(f"the log covers {timedelta}")
+    # print(f"inside: {inside} attempts, outside: {len(attempts) - inside}")
 
 
 def read_lines(path: Path) -> Iterator[str]:
