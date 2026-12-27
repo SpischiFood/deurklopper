@@ -53,6 +53,12 @@ def knock(logfile: Path, top: int) -> None:
         )
         for address in inside.most_common(top)
     ]
+    for address in outside:
+        names_with_space = [username for username in users[address] if " " in username]
+        if names_with_space:
+            print(
+                f"user names with a space, from {address}: {sorted(names_with_space)}"
+            )
     # print(f"{len(attempts)} attempts")
     # print(f"first: {attempts[0].when} (timezone: UTC+01:00)")
     # print(f"last: {attempts[-1].when}")
@@ -71,11 +77,11 @@ ATTEMPT = re.compile(
     r"""
     ^(?P<time>\S+)\s # 2026-11-23T04:41:17.204611+01:00
     \S+\s # the host name: serre-gw
-    sshd\[\d+\]:\s # the program and its process id
+    sshd\[\d+\]:(?::\s.*)?\s # the program and its process id
     (?P<result>Failed|Accepted)\s # how it ended
     (?:password|publickey)\sfor\s # how the user tried
     (?:invalid\suser\s)? # sshd adds this for a user that does not exist
-    (?P<user>\S+)\s # the user name
+    (?P<user>.*)\s # the user name
     from\s(?P<ip>\S+)\s # the address
     port\s\d+\sssh2 # the port and the protocol
     """,
